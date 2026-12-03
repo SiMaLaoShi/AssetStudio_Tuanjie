@@ -384,10 +384,22 @@ namespace AssetStudioGUI
                 case ClassIDType.Animator:
                     return ExportAnimator(item, exportPath);
                 case ClassIDType.AnimationClip:
-                    return false;
+                    return ExportAnimationClip(item, exportPath);
                 default:
                     return ExportRawFile(item, exportPath);
             }
+        }
+
+        public static bool ExportAnimationClip(AssetItem item, string exportPath)
+        {
+            if (!TryExportFile(exportPath, item, ".anim", out var exportFullPath))
+                return false;
+            var m_AnimationClip = (AnimationClip)item.Asset;
+            var str = m_AnimationClip.Convert();
+            if (string.IsNullOrEmpty(str))
+                return false;
+            File.WriteAllText(exportFullPath, str);
+            return true;
         }
 
         public static string FixFileName(string str)

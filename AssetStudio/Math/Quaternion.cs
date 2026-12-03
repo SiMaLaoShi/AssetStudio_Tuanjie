@@ -4,7 +4,7 @@ using System.Runtime.InteropServices;
 namespace AssetStudio
 {
     [StructLayout(LayoutKind.Sequential, Pack = 4)]
-    public struct Quaternion : IEquatable<Quaternion>
+    public struct Quaternion : IEquatable<Quaternion>, IYAMLExportable
     {
         public float X;
         public float Y;
@@ -49,6 +49,17 @@ namespace AssetStudio
         public override int GetHashCode()
         {
             return X.GetHashCode() ^ (Y.GetHashCode() << 2) ^ (Z.GetHashCode() >> 2) ^ (W.GetHashCode() >> 1);
+        }
+
+        public YAMLNode ExportYAML(int[] version)
+        {
+            var node = new YAMLMappingNode();
+            node.Style = MappingStyle.Flow;
+            node.Add("x", X);
+            node.Add("y", Y);
+            node.Add("z", Z);
+            node.Add("w", W);
+            return node;
         }
 
         public override bool Equals(object other)

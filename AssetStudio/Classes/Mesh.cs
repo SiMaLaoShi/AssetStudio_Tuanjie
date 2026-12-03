@@ -367,6 +367,7 @@ namespace AssetStudio
 
     public class MeshBlendShape
     {
+        public string name;
         public uint firstVertex;
         public uint vertexCount;
         public bool hasNormals;
@@ -546,7 +547,7 @@ namespace AssetStudio
         public void MeshTuanjie(ObjectReader reader)
         {
             m_Use16BitIndices = false;
-           
+
             int m_SubMeshesSize = reader.ReadInt32();
             m_SubMeshes = new SubMesh[m_SubMeshesSize];
             for (int i = 0; i < m_SubMeshesSize; i++)
@@ -660,7 +661,7 @@ namespace AssetStudio
                         // m_IndexBuffer = reader.ReadUInt32Array(m_IndexBuffer_size / 4);
                     }
                 }
-                
+
             }
 
             m_VertexData = new VertexData(reader);

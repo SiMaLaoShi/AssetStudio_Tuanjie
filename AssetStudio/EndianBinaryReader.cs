@@ -93,6 +93,11 @@ namespace AssetStudio
             return base.ReadSingle();
         }
 
+        public Float ReadFloat()
+        {
+            return new Float(ReadSingle());
+        }
+
         public override double ReadDouble()
         {
             if (Endian == EndianType.BigEndian)

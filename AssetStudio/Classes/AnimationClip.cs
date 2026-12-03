@@ -1,11 +1,11 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 
 namespace AssetStudio
 {
-    public class Keyframe<T>
+    public class Keyframe<T> : IYAMLExportable where T : IYAMLExportable
     {
         public float time;
         public T value;
@@ -15,6 +15,16 @@ namespace AssetStudio
         public T inWeight;
         public T outWeight;
 
+        public Keyframe(float time, T value, T inSlope, T outSlope, T weight)
+        {
+            this.time = time;
+            this.value = value;
+            this.inSlope = inSlope;
+            this.outSlope = outSlope;
+            weightedMode = 0;
+            inWeight = weight;
+            outWeight = weight;
+        }
 
         public Keyframe(ObjectReader reader, Func<T> readerFunc)
         {
@@ -29,6 +39,36 @@ namespace AssetStudio
                 outWeight = readerFunc();
             }
         }
+
+        public YAMLNode ExportYAML(int[] version)
+        {
+            var node = new YAMLMappingNode();
+            node.AddSerializedVersion(ToSerializedVersion(version));
+            node.Add(nameof(time), time);
+            node.Add(nameof(value), value.ExportYAML(version));
+            node.Add(nameof(inSlope), inSlope.ExportYAML(version));
+            node.Add(nameof(outSlope), outSlope.ExportYAML(version));
+            if (version[0] >= 2018) //2018 and up
+            {
+                node.Add(nameof(weightedMode), weightedMode);
+                node.Add(nameof(inWeight), inWeight.ExportYAML(version));
+                node.Add(nameof(outWeight), outWeight.ExportYAML(version));
+            }
+            return node;
+        }
+
+        private int ToSerializedVersion(int[] version)
+        {
+            if (version[0] >= 2018) //2018 and up
+            {
+                return 3;
+            }
+            else if (version[0] > 5 || (version[0] == 5 && version[1] >= 5))
+            {
+                return 2;
+            }
+            return 1;
+        }
     }
 
     public class ACLImportContext
@@ -41,12 +81,30 @@ namespace AssetStudio
         }
     }
 
-    public class AnimationCurve<T>
+    public class AnimationCurve<T> : IYAMLExportable where T : IYAMLExportable
     {
         public Keyframe<T>[] m_Curve;
         public int m_PreInfinity;
         public int m_PostInfinity;
         public int m_RotationOrder;
+
+        public AnimationCurve()
+        {
+            m_PreInfinity = 2;
+            m_PostInfinity = 2;
+            m_RotationOrder = 4;
+            m_Curve = new List<Keyframe<T>>().ToArray();
+        }
+
+        public void AddRange(List<Keyframe<T>> keyframesToAdd)
+        {
+            if (keyframesToAdd == null || keyframesToAdd.Count == 0)
+            {
+                return;
+            }
+
+            m_Curve = m_Curve.Concat(keyframesToAdd).ToArray();
+        }
 
         public AnimationCurve(ObjectReader reader, Func<T> readerFunc)
         {
@@ -65,21 +123,58 @@ namespace AssetStudio
                 m_RotationOrder = reader.ReadInt32();
             }
         }
+
+        public YAMLNode ExportYAML(int[] version)
+        {
+            var node = new YAMLMappingNode();
+            node.AddSerializedVersion(ToSerializedVersion(version));
+            node.Add(nameof(m_Curve), m_Curve.ExportYAML(version));
+            node.Add(nameof(m_PreInfinity), m_PreInfinity);
+            node.Add(nameof(m_PostInfinity), m_PostInfinity);
+            if (version[0] > 5 || (version[0] == 5 && version[1] >= 3))//5.3 and up
+            {
+                node.Add(nameof(m_RotationOrder), m_RotationOrder);
+            }
+            return node;
+        }
+
+        private int ToSerializedVersion(int[] version)
+        {
+            if (version[0] > 2 || (version[0] == 2 && version[1] >= 1))
+            {
+                return 2;
+            }
+            return 1;
+        }
     }
 
-    public class QuaternionCurve
+    public class QuaternionCurve : IYAMLExportable
     {
         public AnimationCurve<Quaternion> curve;
         public string path;
+
+        public QuaternionCurve(string path)
+        {
+            curve = new AnimationCurve<Quaternion>();
+            this.path = path;
+        }
 
         public QuaternionCurve(ObjectReader reader)
         {
             curve = new AnimationCurve<Quaternion>(reader, reader.ReadQuaternion);
             path = reader.ReadAlignedString();
         }
+
+        public YAMLNode ExportYAML(int[] version)
+        {
+            YAMLMappingNode node = new YAMLMappingNode();
+            node.Add(nameof(curve), curve.ExportYAML(version));
+            node.Add(nameof(path), path);
+            return node;
+        }
     }
 
-    public class PackedFloatVector
+    public class PackedFloatVector : IYAMLExportable
     {
         public uint m_NumItems;
         public float m_Range;
@@ -138,9 +233,20 @@ namespace AssetStudio
 
             return data.ToArray();
         }
+
+        public YAMLNode ExportYAML(int[] version)
+        {
+            var node = new YAMLMappingNode();
+            node.Add(nameof(m_NumItems), m_NumItems);
+            node.Add(nameof(m_Range), m_Range);
+            node.Add(nameof(m_Start), m_Start);
+            node.Add(nameof(m_Data), m_Data.ExportYAML());
+            node.Add(nameof(m_BitSize), m_BitSize);
+            return node;
+        }
     }
 
-    public class PackedIntVector
+    public class PackedIntVector : IYAMLExportable
     {
         public uint m_NumItems;
         public byte[] m_Data;
@@ -183,9 +289,18 @@ namespace AssetStudio
             }
             return data;
         }
+
+        public YAMLNode ExportYAML(int[] version)
+        {
+            var node = new YAMLMappingNode();
+            node.Add(nameof(m_NumItems), m_NumItems);
+            node.Add(nameof(m_Data), m_Data.ExportYAML());
+            node.Add(nameof(m_BitSize), m_BitSize);
+            return node;
+        }
     }
 
-    public class PackedQuatVector
+    public class PackedQuatVector : IYAMLExportable
     {
         public uint m_NumItems;
         public byte[] m_Data;
@@ -263,9 +378,17 @@ namespace AssetStudio
 
             return data;
         }
+
+        public YAMLNode ExportYAML(int[] version)
+        {
+            var node = new YAMLMappingNode();
+            node.Add(nameof(m_NumItems), m_NumItems);
+            node.Add(nameof(m_Data), m_Data.ExportYAML());
+            return node;
+        }
     }
 
-    public class CompressedAnimationCurve
+    public class CompressedAnimationCurve : IYAMLExportable
     {
         public string m_Path;
         public PackedIntVector m_Times;
@@ -283,34 +406,69 @@ namespace AssetStudio
             m_PreInfinity = reader.ReadInt32();
             m_PostInfinity = reader.ReadInt32();
         }
+
+        public YAMLNode ExportYAML(int[] version)
+        {
+            var node = new YAMLMappingNode();
+            node.Add(nameof(m_Path), m_Path);
+            node.Add(nameof(m_Times), m_Times.ExportYAML(version));
+            node.Add(nameof(m_Values), m_Values.ExportYAML(version));
+            node.Add(nameof(m_Slopes), m_Slopes.ExportYAML(version));
+            node.Add(nameof(m_PreInfinity), m_PreInfinity);
+            node.Add(nameof(m_PostInfinity), m_PostInfinity);
+            return node;
+        }
     }
 
-    public class Vector3Curve
+    public class Vector3Curve : IYAMLExportable
     {
         public AnimationCurve<Vector3> curve;
         public string path;
+
+        public Vector3Curve(string path)
+        {
+            curve = new AnimationCurve<Vector3>();
+            this.path = path;
+        }
 
         public Vector3Curve(ObjectReader reader)
         {
             curve = new AnimationCurve<Vector3>(reader, reader.ReadVector3);
             path = reader.ReadAlignedString();
         }
+
+        public YAMLNode ExportYAML(int[] version)
+        {
+            YAMLMappingNode node = new YAMLMappingNode();
+            node.Add(nameof(curve), curve.ExportYAML(version));
+            node.Add(nameof(path), path);
+            return node;
+        }
     }
 
-    public class FloatCurve
+    public class FloatCurve : IYAMLExportable
     {
-        public AnimationCurve<float> curve;
+        public AnimationCurve<Float> curve;
         public string attribute;
         public string path;
         public ClassIDType classID;
         public PPtr<MonoScript> script;
         public int flags;
 
+        public FloatCurve(string path, string attribute, ClassIDType classID, PPtr<MonoScript> script)
+        {
+            curve = new AnimationCurve<Float>();
+            this.attribute = attribute;
+            this.path = path;
+            this.classID = classID;
+            this.script = script;
+            flags = 0;
+        }
 
         public FloatCurve(ObjectReader reader)
         {
             var version = reader.version;
-            curve = new AnimationCurve<float>(reader, reader.ReadSingle);
+            curve = new AnimationCurve<Float>(reader, reader.ReadFloat);
             attribute = reader.ReadAlignedString();
             path = reader.ReadAlignedString();
             classID = (ClassIDType)reader.ReadInt32();
@@ -318,9 +476,24 @@ namespace AssetStudio
             if (reader.IsTuanJie() || version[0] > 2022 || (version[0] == 2022 && version[1] >= 2)) //2022.2 and up
                 flags = reader.ReadInt32();
         }
+
+        public YAMLNode ExportYAML(int[] version)
+        {
+            YAMLMappingNode node = new YAMLMappingNode();
+            node.Add(nameof(curve), curve.ExportYAML(version));
+            node.Add(nameof(attribute), attribute);
+            node.Add(nameof(path), path);
+            node.Add(nameof(classID), (int)classID);
+            if (version[0] >= 2)
+            {
+                node.Add(nameof(script), script.ExportYAML(version));
+            }
+            node.Add(nameof(flags), flags);
+            return node;
+        }
     }
 
-    public class PPtrKeyframe
+    public class PPtrKeyframe : IYAMLExportable
     {
         public float time;
         public PPtr<Object> value;
@@ -331,9 +504,23 @@ namespace AssetStudio
             time = reader.ReadSingle();
             value = new PPtr<Object>(reader);
         }
+
+        public PPtrKeyframe(float time, PPtr<Object> value)
+        {
+            this.time = time;
+            this.value = value;
+        }
+
+        public YAMLNode ExportYAML(int[] version)
+        {
+            var node = new YAMLMappingNode();
+            node.Add(nameof(time), time);
+            node.Add(nameof(value), value.ExportYAML(version));
+            return node;
+        }
     }
 
-    public class PPtrCurve
+    public class PPtrCurve : IYAMLExportable
     {
         public PPtrKeyframe[] curve;
         public string attribute;
@@ -341,6 +528,16 @@ namespace AssetStudio
         public int classID;
         public PPtr<MonoScript> script;
         public int flags;
+
+        public PPtrCurve(string path, string attribute, ClassIDType classID, PPtr<MonoScript> script)
+        {
+            curve = new List<PPtrKeyframe>().ToArray();
+            this.attribute = attribute;
+            this.path = path;
+            this.classID = (int)classID;
+            this.script = script;
+            flags = 0;
+        }
 
 
         public PPtrCurve(ObjectReader reader)
@@ -360,9 +557,21 @@ namespace AssetStudio
             if (reader.IsTuanJie() || version[0] > 2022 || (version[0] == 2022 && version[1] >= 2)) //2022.2 and up
                 flags = reader.ReadInt32();
         }
+
+        public YAMLNode ExportYAML(int[] version)
+        {
+            YAMLMappingNode node = new YAMLMappingNode();
+            node.Add(nameof(curve), curve.ExportYAML(version));
+            node.Add(nameof(attribute), attribute);
+            node.Add(nameof(path), path);
+            node.Add(nameof(classID), (classID).ToString());
+            node.Add(nameof(script), script.ExportYAML(version));
+            node.Add(nameof(flags), flags);
+            return node;
+        }
     }
 
-    public class AABB
+    public class AABB : IYAMLExportable
     {
         public Vector3 m_Center;
         public Vector3 m_Extent;
@@ -371,6 +580,13 @@ namespace AssetStudio
         {
             m_Center = reader.ReadVector3();
             m_Extent = reader.ReadVector3();
+        }
+        public YAMLNode ExportYAML(int[] version)
+        {
+            var node = new YAMLMappingNode();
+            node.Add(nameof(m_Center), m_Center.ExportYAML(version));
+            node.Add(nameof(m_Extent), m_Extent.ExportYAML(version));
+            return node;
         }
     }
 
@@ -634,8 +850,21 @@ namespace AssetStudio
         }
     }
 
+    public abstract class ACLClip
+    {
+        public virtual bool IsSet => false;
+        public virtual uint CurveCount => 0;
+        public abstract void Read(ObjectReader reader);
+    }
+
+    public class EmptyACLClip : ACLClip
+    {
+        public override void Read(ObjectReader reader) { }
+    }
+
     public class Clip
     {
+        public ACLClip m_ACLClip = new EmptyACLClip();
         public StreamedClip m_StreamedClip;
         public DenseClip m_DenseClip;
         public ConstantClip m_ConstantClip;
@@ -713,7 +942,7 @@ namespace AssetStudio
         }
     }
 
-    public class ClipMuscleConstant
+    public class ClipMuscleConstant : IYAMLExportable
     {
         public HumanPose m_DeltaPose;
         public xform m_StartX;
@@ -774,8 +1003,8 @@ namespace AssetStudio
             m_Level = reader.ReadSingle();
             m_CycleOffset = reader.ReadSingle();
             m_AverageAngularSpeed = reader.ReadSingle();
-            
             reader.AlignStream();
+
             m_IndexArray = reader.ReadInt32Array();
             if (version[0] < 4 || (version[0] == 4 && version[1] < 3)) //4.3 down
             {
@@ -811,10 +1040,46 @@ namespace AssetStudio
             m_HeightFromFeet = reader.ReadBoolean();
             reader.AlignStream();
         }
+
+        public YAMLNode ExportYAML(int[] version)
+        {
+            var node = new YAMLMappingNode();
+            node.AddSerializedVersion(ToSerializedVersion(version));
+            node.Add(nameof(m_StartTime), m_StartTime);
+            node.Add(nameof(m_StopTime), m_StopTime);
+            node.Add(nameof(m_OrientationOffsetY), m_OrientationOffsetY);
+            node.Add(nameof(m_Level), m_Level);
+            node.Add(nameof(m_CycleOffset), m_CycleOffset);
+            node.Add(nameof(m_LoopTime), m_LoopTime);
+            node.Add(nameof(m_LoopBlend), m_LoopBlend);
+            node.Add(nameof(m_LoopBlendOrientation), m_LoopBlendOrientation);
+            node.Add(nameof(m_LoopBlendPositionY), m_LoopBlendPositionY);
+            node.Add(nameof(m_LoopBlendPositionXZ), m_LoopBlendPositionXZ);
+            node.Add(nameof(m_KeepOriginalOrientation), m_KeepOriginalOrientation);
+            node.Add(nameof(m_KeepOriginalPositionY), m_KeepOriginalPositionY);
+            node.Add(nameof(m_KeepOriginalPositionXZ), m_KeepOriginalPositionXZ);
+            node.Add(nameof(m_HeightFromFeet), m_HeightFromFeet);
+            node.Add(nameof(m_Mirror), m_Mirror);
+            return node;
+        }
+
+        private int ToSerializedVersion(int[] version)
+        {
+            if (version[0] > 5 || (version[0] == 5 && version[1] >= 6))
+            {
+                return 3;
+            }
+            else if (version[0] > 4 || (version[0] == 4 && version[1] >= 3))
+            {
+                return 2;
+            }
+            return 1;
+        }
     }
 
-    public class GenericBinding
+    public class GenericBinding: IYAMLExportable
     {
+        public int[] version;
         public uint path;
         public uint attribute;
         public PPtr<Object> script;
@@ -828,7 +1093,7 @@ namespace AssetStudio
 
         public GenericBinding(ObjectReader reader)
         {
-            var version = reader.version;
+            version = reader.version;
             path = reader.ReadUInt32();
             attribute = reader.ReadUInt32();
             script = new PPtr<Object>(reader);
@@ -849,6 +1114,18 @@ namespace AssetStudio
             if (reader.IsTuanJie())
                 isSerializeReferenceCurve = reader.ReadByte();
             reader.AlignStream();
+        }
+
+        public YAMLNode ExportYAML(int[] version)
+        {
+            var node = new YAMLMappingNode();
+            node.Add(nameof(path), path);
+            node.Add(nameof(attribute), attribute);
+            node.Add(nameof(script), script.ExportYAML(version));
+            node.Add("classID", ((int)typeID).ToString());
+            node.Add(nameof(customType), customType);
+            node.Add(nameof(isPPtrCurve), isPPtrCurve);
+            return node;
         }
     }
 
@@ -874,6 +1151,14 @@ namespace AssetStudio
             {
                 pptrCurveMapping[i] = new PPtr<Object>(reader);
             }
+        }
+
+        public YAMLNode ExportYAML(int[] version)
+        {
+            var node = new YAMLMappingNode();
+            node.Add(nameof(genericBindings), genericBindings.ExportYAML(version));
+            node.Add(nameof(pptrCurveMapping), pptrCurveMapping.ExportYAML(version));
+            return node;
         }
 
         public GenericBinding FindBinding(int index)
@@ -912,7 +1197,7 @@ namespace AssetStudio
         }
     }
 
-    public class AnimationEvent
+    public class AnimationEvent : IYAMLExportable
     {
         public float time;
         public string functionName;
@@ -936,6 +1221,19 @@ namespace AssetStudio
                 intParameter = reader.ReadInt32();
             }
             messageOptions = reader.ReadInt32();
+        }
+
+        public YAMLNode ExportYAML(int[] version)
+        {
+            var node = new YAMLMappingNode();
+            node.Add(nameof(time), time);
+            node.Add(nameof(functionName), functionName);
+            node.Add(nameof(data), data);
+            node.Add(nameof(objectReferenceParameter), objectReferenceParameter.ExportYAML(version));
+            node.Add(nameof(floatParameter), floatParameter);
+            node.Add(nameof(intParameter), intParameter);
+            node.Add(nameof(messageOptions), messageOptions);
+            return node;
         }
     }
 

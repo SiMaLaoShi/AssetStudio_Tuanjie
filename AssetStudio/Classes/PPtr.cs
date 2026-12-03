@@ -2,7 +2,7 @@
 
 namespace AssetStudio
 {
-    public sealed class PPtr<T> where T : Object
+    public sealed class PPtr<T> : IYAMLExportable where T : Object
     {
         public int m_FileID;
         public long m_PathID;
@@ -127,5 +127,25 @@ namespace AssetStudio
         }
 
         public bool IsNull => m_PathID == 0 || m_FileID < 0;
+        public YAMLNode ExportYAML(int[] version)
+        {
+            var node = new YAMLMappingNode();
+            node.Style = MappingStyle.Flow;
+            node.Add("fileID", m_FileID);
+            node.Add("pathID", m_PathID);
+            return node;
+        }
+
+        public PPtr<T2> Cast<T2>() where T2 : Object
+        {
+            return new PPtr<T2>(m_FileID, m_PathID, assetsFile);
+        }
+
+        public PPtr(int m_FileID,  long m_PathID, SerializedFile assetsFile)
+        {
+            this.m_FileID = m_FileID;
+            this.m_PathID = m_PathID;
+            this.assetsFile = assetsFile;
+        }
     }
 }
